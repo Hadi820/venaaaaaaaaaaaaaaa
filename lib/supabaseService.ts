@@ -3,8 +3,9 @@ import type {
   User, Client, Project, Package, AddOn, TeamMember, Transaction, 
   FinancialPocket, Card, Lead, TeamProjectPayment, TeamPaymentRecord,
   RewardLedgerEntry, Asset, Contract, ClientFeedback, Notification,
-  SocialMediaPost, PromoCode, SOP, Profile, ViewType
+  SocialMediaPost, PromoCode, SOP, Profile
 } from '../types'
+import { ViewType } from '../types'
 import type { AuthError, Session, User as SupabaseUser } from '@supabase/supabase-js'
 
 // Authentication and CRUD operations
