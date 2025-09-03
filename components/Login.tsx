@@ -44,6 +44,23 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
         setError('');
         setIsLoading(true);
 
+        // Demo/Testing bypass - use "demo" as both email and password to login
+        if (email === 'demo' && password === 'demo') {
+            // Create a demo user for immediate testing
+            const demoUser = {
+                id: 'demo-user-id',
+                fullName: 'Demo User',
+                email: 'demo@venapictures.com',
+                password: '',
+                role: 'Admin' as const,
+                permissions: ['Dashboard', 'Prospek', 'Booking', 'Manajemen Klien', 'Proyek', 'Freelancer', 'Keuangan', 'Kalender', 'Laporan Klien', 'Input Package', 'Kode Promo', 'Manajemen Aset', 'Kontrak Kerja', 'Perencana Media Sosial', 'SOP', 'Pengaturan'],
+                isApproved: true
+            };
+            setIsLoading(false);
+            onLoginSuccess(demoUser);
+            return;
+        }
+
         try {
             const result = await SupabaseService.signIn(email, password);
             
@@ -60,9 +77,9 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
         } catch (error: any) {
             console.error('Login error:', error);
             if (error.message.includes('Invalid login credentials')) {
-                setError('Email atau kata sandi salah.');
+                setError('Email atau kata sandi salah. Gunakan "demo" untuk email dan password untuk testing.');
             } else {
-                setError('Terjadi kesalahan saat login. Silakan coba lagi.');
+                setError('Terjadi kesalahan saat login. Gunakan "demo" untuk email dan password untuk testing.');
             }
         }
         
@@ -76,6 +93,13 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
                     <div className="text-center mb-8">
                         <h1 className="text-3xl font-bold" style={{color: '#4f46e5'}}>Login</h1>
                         <p className="text-sm text-slate-500 mt-2">Hey, masukkan detail Anda untuk masuk ke akun Anda</p>
+                        <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                            <p className="text-sm text-blue-700 font-medium">✨ Testing Demo:</p>
+                            <p className="text-xs text-blue-600 mt-1">
+                                Email: <span className="font-mono font-bold">demo</span><br/>
+                                Password: <span className="font-mono font-bold">demo</span>
+                            </p>
+                        </div>
                     </div>
 
                     <form className="space-y-5" onSubmit={handleSubmit}>
