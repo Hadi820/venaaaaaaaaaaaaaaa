@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ClientFeedback, SatisfactionLevel } from '../types';
 import { StarIcon } from '../constants';
+import SupabaseService from '../lib/supabaseService';
 
 interface PublicFeedbackFormProps {
     setClientFeedback: React.Dispatch<React.SetStateAction<ClientFeedback[]>>;
@@ -31,7 +32,7 @@ const PublicFeedbackForm: React.FC<PublicFeedbackFormProps> = ({ setClientFeedba
         setFormState(prev => ({ ...prev, rating }));
     };
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (formState.rating === 0) {
             alert('Mohon berikan peringkat bintang.');
@@ -39,20 +40,28 @@ const PublicFeedbackForm: React.FC<PublicFeedbackFormProps> = ({ setClientFeedba
         }
         setIsSubmitting(true);
 
-        const newFeedback: ClientFeedback = {
-            id: crypto.randomUUID(),
-            clientName: formState.clientName,
-            rating: formState.rating,
-            satisfaction: getSatisfactionFromRating(formState.rating),
-            feedback: formState.feedback,
-            date: new Date().toISOString(),
-        };
+        try {
+            const newFeedbackData: Omit<ClientFeedback, 'id'> = {
+                clientName: formState.clientName,
+                rating: formState.rating,
+                satisfaction: getSatisfactionFromRating(formState.rating),
+                feedback: formState.feedback,
+                date: new Date().toISOString(),
+            };
 
-        setTimeout(() => {
-            setClientFeedback(prev => [newFeedback, ...prev].sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
-            setIsSubmitting(false);
+            // Save to Supabase
+            const createdFeedback = await SupabaseService.createClientFeedback(newFeedbackData);
+            
+            // Update local state
+            setClientFeedback(prev => [createdFeedback, ...prev].sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
+            
             setIsSubmitted(true);
-        }, 1000);
+        } catch (error) {
+            console.error('Error saving feedback:', error);
+            alert('Terjadi kesalahan saat menyimpan masukan. Silakan coba lagi.');
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     if (isSubmitted) {

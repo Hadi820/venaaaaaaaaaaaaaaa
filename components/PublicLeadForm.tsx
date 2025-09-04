@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Lead, LeadStatus, ContactChannel, Profile, PublicLeadFormProps, ViewType } from '../types';
 import { cleanPhoneNumber } from '../constants';
+import SupabaseService from '../lib/supabaseService';
 
 const PublicLeadForm: React.FC<PublicLeadFormProps> = ({ setLeads, userProfile, showNotification, addNotification }) => {
     const [formState, setFormState] = useState({
@@ -19,35 +20,44 @@ const PublicLeadForm: React.FC<PublicLeadFormProps> = ({ setLeads, userProfile, 
         setFormState(prev => ({ ...prev, [name]: value }));
     };
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setIsSubmitting(true);
 
-        const notes = `Jenis Acara: ${formState.eventType}\nTanggal Acara: ${new Date(formState.eventDate).toLocaleDateString('id-ID')}\nLokasi Acara: ${formState.eventLocation}`;
+        try {
+            const notes = `Jenis Acara: ${formState.eventType}\nTanggal Acara: ${new Date(formState.eventDate).toLocaleDateString('id-ID')}\nLokasi Acara: ${formState.eventLocation}`;
 
-        const newLead: Lead = {
-            id: crypto.randomUUID(),
-            name: formState.name,
-            whatsapp: formState.whatsapp,
-            contactChannel: ContactChannel.WEBSITE,
-            location: formState.eventLocation,
-            status: LeadStatus.DISCUSSION,
-            date: new Date().toISOString(),
-            notes: notes
-        };
+            const newLeadData: Omit<Lead, 'id'> = {
+                name: formState.name,
+                whatsapp: formState.whatsapp,
+                contactChannel: ContactChannel.WEBSITE,
+                location: formState.eventLocation,
+                status: LeadStatus.DISCUSSION,
+                date: new Date().toISOString(),
+                notes: notes
+            };
 
-        // Simulate API call
-        setTimeout(() => {
-            setLeads(prev => [newLead, ...prev]);
-            setIsSubmitting(false);
-            setIsSubmitted(true);
+            // Save to Supabase
+            const createdLead = await SupabaseService.createLead(newLeadData);
+            
+            // Update local state
+            setLeads(prev => [createdLead, ...prev]);
+            
+            // Add notification
             addNotification({
                 title: 'Prospek Baru Diterima!',
-                message: `Prospek baru dari ${newLead.name} telah masuk melalui formulir web.`,
+                message: `Prospek baru dari ${createdLead.name} telah masuk melalui formulir web.`,
                 icon: 'lead',
                 link: { view: ViewType.PROSPEK }
             });
-        }, 1000);
+
+            setIsSubmitted(true);
+        } catch (error) {
+            console.error('Error saving lead:', error);
+            showNotification?.('Terjadi kesalahan saat menyimpan data. Silakan coba lagi.');
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     if (isSubmitted) {

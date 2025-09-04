@@ -3,6 +3,7 @@ import { Package, AddOn, Profile, Client, Project, Transaction, Lead, Notificati
 import Modal from './Modal';
 import { CheckIcon, CameraIcon, WhatsappIcon } from '../constants';
 import { cleanPhoneNumber } from '../constants';
+import SupabaseService from '../lib/supabaseService';
 
 const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(amount);
@@ -308,65 +309,112 @@ const PublicPackages: React.FC<PublicPackagesProps> = ({ packages, addOns, userP
             }
         }
         
-        const selectedAddOns = addOns.filter(addon => formData.selectedAddOnIds.includes(addon.id));
-        const remainingPayment = totalProject - dpAmount;
-        const transportFee = Number(formData.transportCost) || 0;
+        try {
+            const selectedAddOns = addOns.filter(addon => formData.selectedAddOnIds.includes(addon.id));
+            const remainingPayment = totalProject - dpAmount;
+            const transportFee = Number(formData.transportCost) || 0;
 
-        const newClientId = `CLI${Date.now()}`;
-        const newClient: Client = {
-            id: newClientId, name: formData.clientName, email: formData.email, phone: formData.phone, instagram: formData.instagram,
-            since: new Date().toISOString().split('T')[0], status: ClientStatus.ACTIVE, clientType: ClientType.DIRECT,
-            lastContact: new Date().toISOString(), portalAccessId: crypto.randomUUID(),
-        };
-
-        const newProject: Project = {
-            id: `PRJ${Date.now()}`,
-            projectName: `Acara ${formData.clientName} (${bookingModal.pkg.name})`,
-            clientName: newClient.name, clientId: newClient.id, projectType: bookingModal.pkg.category,
-            packageName: bookingModal.pkg.name, packageId: bookingModal.pkg.id, addOns: selectedAddOns,
-            date: formData.date,
-            location: formData.location || 'Akan dikonfirmasi',
-            progress: 0, status: 'Dikonfirmasi',
-            bookingStatus: BookingStatus.BARU, totalCost: totalProject, amountPaid: dpAmount,
-            paymentStatus: dpAmount >= totalProject ? PaymentStatus.LUNAS : (dpAmount > 0 ? PaymentStatus.DP_TERBAYAR : PaymentStatus.BELUM_BAYAR),
-            team: [], notes: `Booking dari halaman paket. Ref: ${formData.dpPaymentRef}`, dpProofUrl: dpProofUrl || undefined,
-            promoCodeId: promoCodeAppliedId, discountAmount: discountAmount > 0 ? discountAmount : undefined,
-            transportCost: transportFee > 0 ? transportFee : undefined,
-        };
-        
-        const newLead: Lead = {
-            id: `LEAD-PKG-${Date.now()}`, name: newClient.name, contactChannel: ContactChannel.WEBSITE,
-            location: 'Akan dikonfirmasi', status: LeadStatus.CONVERTED, date: new Date().toISOString(),
-            notes: `Dikonversi dari halaman paket. Proyek: ${newProject.projectName}. Klien ID: ${newClient.id}`
-        };
-
-        setClients(prev => [newClient, ...prev]);
-        setProjects(prev => [newProject, ...prev]);
-        setLeads(prev => [newLead, ...prev]);
-        
-        if (promoCodeAppliedId) {
-            setPromoCodes(prev => prev.map(p => p.id === promoCodeAppliedId ? { ...p, usageCount: p.usageCount + 1 } : p));
-        }
-
-        if (dpAmount > 0) {
-            const newTransaction: Transaction = {
-                id: `TRN-DP-${newProject.id}`, date: new Date().toISOString().split('T')[0], description: `DP Proyek ${newProject.projectName}`,
-                amount: dpAmount, type: TransactionType.INCOME, projectId: newProject.id, category: 'DP Proyek',
-                method: 'Transfer Bank', cardId: destinationCard.id,
+            // 1. Create Client in Supabase
+            const newClientData: Omit<Client, 'id'> = {
+                name: formData.clientName, 
+                email: formData.email, 
+                phone: formData.phone, 
+                instagram: formData.instagram,
+                since: new Date().toISOString().split('T')[0], 
+                status: ClientStatus.ACTIVE, 
+                clientType: ClientType.DIRECT,
+                lastContact: new Date().toISOString(), 
+                portalAccessId: crypto.randomUUID(),
             };
-            setTransactions(prev => [...prev, newTransaction].sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
-            setCards(prev => prev.map(c => c.id === destinationCard.id ? { ...c, balance: c.balance + dpAmount } : c));
+            const createdClient = await SupabaseService.createClient(newClientData);
+
+            // 2. Create Project in Supabase
+            const newProjectData: Omit<Project, 'id'> = {
+                projectName: `Acara ${formData.clientName} (${bookingModal.pkg.name})`,
+                clientName: createdClient.name, 
+                clientId: createdClient.id, 
+                projectType: bookingModal.pkg.category,
+                packageName: bookingModal.pkg.name, 
+                packageId: bookingModal.pkg.id, 
+                addOns: selectedAddOns,
+                date: formData.date,
+                location: formData.location || 'Akan dikonfirmasi',
+                progress: 0, 
+                status: 'Dikonfirmasi',
+                bookingStatus: BookingStatus.BARU, 
+                totalCost: totalProject, 
+                amountPaid: dpAmount,
+                paymentStatus: dpAmount >= totalProject ? PaymentStatus.LUNAS : (dpAmount > 0 ? PaymentStatus.DP_TERBAYAR : PaymentStatus.BELUM_BAYAR),
+                team: [], 
+                notes: `Booking dari halaman paket. Ref: ${formData.dpPaymentRef}`, 
+                dpProofUrl: dpProofUrl || undefined,
+                promoCodeId: promoCodeAppliedId, 
+                discountAmount: discountAmount > 0 ? discountAmount : undefined,
+                transportCost: transportFee > 0 ? transportFee : undefined,
+            };
+            const createdProject = await SupabaseService.createProject(newProjectData);
+            
+            // 3. Create Lead in Supabase
+            const newLeadData: Omit<Lead, 'id'> = {
+                name: createdClient.name, 
+                contactChannel: ContactChannel.WEBSITE,
+                location: 'Akan dikonfirmasi', 
+                status: LeadStatus.CONVERTED, 
+                date: new Date().toISOString(),
+                notes: `Dikonversi dari halaman paket. Proyek: ${createdProject.projectName}. Klien ID: ${createdClient.id}`
+            };
+            const createdLead = await SupabaseService.createLead(newLeadData);
+
+            // 4. Update promo code usage if applicable
+            if (promoCodeAppliedId) {
+                const promoCode = promoCodes.find(p => p.id === promoCodeAppliedId);
+                if (promoCode) {
+                    await SupabaseService.updatePromoCode(promoCodeAppliedId, { usageCount: promoCode.usageCount + 1 });
+                    setPromoCodes(prev => prev.map(p => p.id === promoCodeAppliedId ? { ...p, usageCount: p.usageCount + 1 } : p));
+                }
+            }
+
+            // 5. Create Transaction and update Card if DP > 0
+            if (dpAmount > 0) {
+                const newTransactionData: Omit<Transaction, 'id'> = {
+                    date: new Date().toISOString().split('T')[0], 
+                    description: `DP Proyek ${createdProject.projectName}`,
+                    amount: dpAmount, 
+                    type: TransactionType.INCOME, 
+                    projectId: createdProject.id, 
+                    category: 'DP Proyek',
+                    method: 'Transfer Bank', 
+                    cardId: destinationCard.id,
+                };
+                const createdTransaction = await SupabaseService.createTransaction(newTransactionData);
+                
+                // Update card balance
+                await SupabaseService.updateCard(destinationCard.id, { balance: destinationCard.balance + dpAmount });
+                
+                // Update local state
+                setTransactions(prev => [createdTransaction, ...prev].sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
+                setCards(prev => prev.map(c => c.id === destinationCard.id ? { ...c, balance: c.balance + dpAmount } : c));
+            }
+
+            // Update local state
+            setClients(prev => [createdClient, ...prev]);
+            setProjects(prev => [createdProject, ...prev]);
+            setLeads(prev => [createdLead, ...prev]);
+
+            addNotification({
+                title: 'Booking Baru Diterima!',
+                message: `Booking dari ${createdClient.name} untuk paket "${bookingModal.pkg.name}" menunggu konfirmasi.`,
+                icon: 'lead',
+                link: { view: ViewType.BOOKING }
+            });
+
+            setIsSubmitted(true);
+        } catch (error) {
+            console.error('Error saving booking:', error);
+            alert('Terjadi kesalahan saat menyimpan booking. Silakan coba lagi.');
+        } finally {
+            setIsSubmitting(false);
         }
-
-        addNotification({
-            title: 'Booking Baru Diterima!',
-            message: `Booking dari ${newClient.name} untuk paket "${bookingModal.pkg.name}" menunggu konfirmasi.`,
-            icon: 'lead',
-            link: { view: ViewType.BOOKING }
-        });
-
-        setIsSubmitting(false);
-        setIsSubmitted(true);
     };
 
     const suggestedDp = totalProject * 0.3;
